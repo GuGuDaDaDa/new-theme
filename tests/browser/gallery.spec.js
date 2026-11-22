@@ -25,6 +25,51 @@ function makeSvg(width, height, fill, label) {
 }
 
 /**
+ * Parse a computed CSS rgb()/rgba() or color(srgb ...) value into 0-255 RGB + 0-1 alpha.
+ * @param {string} cssColor - Computed CSS color string.
+ * @returns {{r: number, g: number, b: number, a: number}} Normalized RGBA components.
+ */
+function parseRgba(cssColor) {
+  const srgbMatch = cssColor.match(
+    /^color\(\s*srgb\s+([\d.+-e]+)\s+([\d.+-e]+)\s+([\d.+-e]+)(?:\s*\/\s*([\d.+-e]+%?))?\s*\)$/i,
+  );
+  if (srgbMatch) {
+    const rawA = srgbMatch[4];
+    const a =
+      rawA === undefined
+        ? 1
+        : rawA.endsWith('%')
+          ? Number.parseFloat(rawA) / 100
+          : Number.parseFloat(rawA);
+    return {
+      r: Number.parseFloat(srgbMatch[1]) * 255,
+      g: Number.parseFloat(srgbMatch[2]) * 255,
+      b: Number.parseFloat(srgbMatch[3]) * 255,
+      a,
+    };
+  }
+  const rgbMatch = cssColor.match(
+    /^rgba?\(\s*([\d.+-e]+)[,\s]+([\d.+-e]+)[,\s]+([\d.+-e]+)(?:\s*[,/]\s*([\d.+-e]+%?))?\s*\)$/i,
+  );
+  if (!rgbMatch) {
+    throw new Error(`Unsupported computed color format: ${cssColor}`);
+  }
+  const rawA = rgbMatch[4];
+  const a =
+    rawA === undefined
+      ? 1
+      : rawA.endsWith('%')
+        ? Number.parseFloat(rawA) / 100
+        : Number.parseFloat(rawA);
+  return {
+    r: Number.parseFloat(rgbMatch[1]),
+    g: Number.parseFloat(rgbMatch[2]),
+    b: Number.parseFloat(rgbMatch[3]),
+    a,
+  };
+}
+
+/**
  * Compute an unsigned CRC-32 checksum for PNG chunk encoding.
  * @param {Buffer} buffer - Input bytes.
  * @returns {number} Unsigned 32-bit CRC.
@@ -348,14 +393,36 @@ test('inline gallery layout: equal height, variable width, prose-width column, 1
   await expect(g2.locator('[data-gallery-prev]')).toBeHidden();
   await expect(g2.locator('[data-gallery-next]')).toBeHidden();
 
-  // 3. Gallery 3 (10 images) has >7 snaps -> progress bar renders at most 7 segments with edge dot
+  // 3. Gallery 3 (10 images) has >7 snaps -> progress bar displays at most 7 visible segments with two-tier far-end taper
   const g3 = galleries.nth(2);
   const g3Progress = g3.locator('[data-gallery-progress]');
   await expect(g3Progress).toBeVisible();
   const g3Segments = g3Progress.locator('.gallery-progress-segment');
-  await expect(g3Segments).toHaveCount(7);
+  const g3VisibleSegments = g3Progress.locator(
+    '.gallery-progress-segment[data-visible="true"]',
+  );
+  await expect(g3VisibleSegments).toHaveCount(7);
   await expect(g3Segments.nth(0)).toHaveClass(/is-active/);
+  await expect(g3Segments.nth(5)).toHaveAttribute('data-scale', 'mid');
   await expect(g3Segments.nth(6)).toHaveClass(/is-edge/);
+  await expect(g3Segments.nth(6)).toHaveAttribute('data-scale', 'edge');
+  await expect(g3Segments.nth(7)).toHaveAttribute('data-visible', 'false');
+  const g3StartMetrics = await g3Progress.evaluate((el) =>
+    [...el.querySelectorAll('.gallery-progress-segment')].map((seg) => {
+      const style = globalThis.getComputedStyle(seg);
+      return {
+        width: Number.parseFloat(style.width),
+        opacity: Number.parseFloat(style.opacity),
+      };
+    }),
+  );
+  expect(g3StartMetrics[0].width).toBeCloseTo(28, 1);
+  expect(g3StartMetrics[5].width).toBeCloseTo(8, 1);
+  expect(g3StartMetrics[5].opacity).toBeCloseTo(0.72, 1);
+  expect(g3StartMetrics[6].width).toBeCloseTo(4, 1);
+  expect(g3StartMetrics[6].opacity).toBeCloseTo(0.4, 1);
+  expect(g3StartMetrics[7].width).toBe(0);
+  expect(g3StartMetrics[7].opacity).toBe(0);
 
   // 4. Light and dark theme token adaptation
   const readThemeColors = () =>
@@ -374,16 +441,20 @@ test('inline gallery layout: equal height, variable width, prose-width column, 1
       };
     });
   const lightColors = await readThemeColors();
-  expect(lightColors.activeBg).toBe('rgb(23, 23, 23)');
-  expect(lightColors.inactiveBg).toBe('rgb(229, 229, 229)');
+  const lightActive = parseRgba(lightColors.activeBg);
+  const lightInactive = parseRgba(lightColors.inactiveBg);
+  expect(Math.abs(lightActive.r - 23)).toBeLessThanOrEqual(1);
+  expect(Math.abs(lightInactive.r - 229)).toBeLessThanOrEqual(1);
   expect(lightColors.cardBg).toBe('rgb(245, 245, 245)');
 
   await page.evaluate(() => {
     globalThis.document.documentElement.dataset.theme = 'dark';
   });
   const darkColors = await readThemeColors();
-  expect(darkColors.activeBg).toBe('rgb(229, 229, 229)');
-  expect(darkColors.inactiveBg).toBe('rgb(64, 64, 64)');
+  const darkActive = parseRgba(darkColors.activeBg);
+  const darkInactive = parseRgba(darkColors.inactiveBg);
+  expect(Math.abs(darkActive.r - 229)).toBeLessThanOrEqual(1);
+  expect(Math.abs(darkInactive.r - 64)).toBeLessThanOrEqual(1);
   expect(darkColors.cardBg).toBe('rgb(38, 38, 38)');
   await page.evaluate(() => {
     globalThis.document.documentElement.dataset.theme = 'light';
@@ -575,10 +646,15 @@ test('gallery-mode lightbox: fullscreen dark canvas, reserved caption slot stabi
   const lbSegments = dialogProgress.locator('.gallery-progress-segment');
   await expect(lbSegments).toHaveCount(5);
   await expect(lbSegments.nth(1)).toHaveClass(/is-active/);
-  await expect(lbSegments.nth(1)).toHaveCSS(
-    'background-color',
-    'rgb(255, 255, 255)',
+  const lbActiveColor = parseRgba(
+    await lbSegments
+      .nth(1)
+      .evaluate((el) => globalThis.getComputedStyle(el).backgroundColor),
   );
+  expect(Math.abs(lbActiveColor.r - 255)).toBeLessThanOrEqual(1);
+  expect(Math.abs(lbActiveColor.g - 255)).toBeLessThanOrEqual(1);
+  expect(Math.abs(lbActiveColor.b - 255)).toBeLessThanOrEqual(1);
+  expect(lbActiveColor.a).toBeCloseTo(1, 2);
   await expect(dialogCaption).toBeVisible();
   await expect(dialogCaption).toHaveText('第二张竖图图注');
 
@@ -967,4 +1043,289 @@ test('no-JS fallback, multi-gallery independence, and partial page navigation li
     await page.locator('[data-article-back]').click();
     await expect(page).toHaveURL(`${siteBaseURL}/`);
   }
+});
+
+/**
+ * Read computed width, opacity, margin-left, backgroundColor, and data attributes for every segment in a progress bar.
+ * @param {import('@playwright/test').Locator} progressLocator - Progress bar container locator.
+ * @returns {Promise<Array<{index: number, width: number, opacity: number, marginLeft: number, left: number, right: number, backgroundColor: string, scale: string, visible: string, isActive: boolean}>>} Measured segment metrics.
+ */
+async function readProgressMetrics(progressLocator) {
+  return progressLocator.evaluate((el) =>
+    [...el.querySelectorAll('.gallery-progress-segment')].map((seg) => {
+      const style = globalThis.getComputedStyle(seg);
+      const rect = seg.getBoundingClientRect();
+      return {
+        index: Number(seg.dataset.index),
+        width: Number.parseFloat(style.width),
+        opacity: Number.parseFloat(style.opacity),
+        marginLeft: Number.parseFloat(style.marginLeft),
+        left: rect.left,
+        right: rect.right,
+        backgroundColor: style.backgroundColor,
+        scale: seg.dataset.scale ?? '',
+        visible: seg.dataset.visible ?? '',
+        isActive: seg.classList.contains('is-active'),
+      };
+    }),
+  );
+}
+
+test('continuous segmented progress bar: mid-drag length/color morphing, overscroll clamping, >7 two-tier fade-out & zero-gap alignment, lightbox sync, and reduced-motion drag', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${siteBaseURL}/posts/gallery-suite/`);
+
+  // 1. Inline mid-drag continuous morphing (normal motion)
+  const g1 = page.locator('[data-gallery]').nth(0);
+  const g1Progress = g1.locator('[data-gallery-progress]');
+  const g1Viewport = g1.locator('[data-gallery-viewport]');
+  const g1Status = g1.locator('[data-gallery-status]');
+  await g1.scrollIntoViewIfNeeded();
+
+  const initialStatus = await g1Status.textContent();
+  const vpBox = await g1Viewport.boundingBox();
+  const card0Box = await g1
+    .locator('[data-gallery-card]')
+    .first()
+    .boundingBox();
+
+  const startX = vpBox.x + vpBox.width * 0.8;
+  const startY = vpBox.y + vpBox.height * 0.5;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - Math.round(card0Box.width * 0.5), startY, {
+    steps: 12,
+  });
+
+  // While held mid-drag, segment 0 shrinks and segment 1 grows with synchronized color interpolation; status remains discrete
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(g1Progress);
+      return m[0].width < 27 && m[1].width > 13;
+    })
+    .toBe(true);
+
+  const midMetrics = await readProgressMetrics(g1Progress);
+  expect(midMetrics[0].width).toBeGreaterThan(12);
+  expect(midMetrics[0].width).toBeLessThan(28);
+  expect(midMetrics[1].width).toBeGreaterThan(12);
+  expect(midMetrics[1].width).toBeLessThan(28);
+  expect(midMetrics[0].width + midMetrics[1].width).toBeCloseTo(40, 0);
+  expect(midMetrics[2].width).toBeCloseTo(12, 0);
+
+  const c0Mid = parseRgba(midMetrics[0].backgroundColor);
+  const c1Mid = parseRgba(midMetrics[1].backgroundColor);
+  expect(c0Mid.r).toBeGreaterThan(25);
+  expect(c0Mid.r).toBeLessThan(225);
+  expect(c1Mid.r).toBeGreaterThan(25);
+  expect(c1Mid.r).toBeLessThan(225);
+  await expect(g1Status).toHaveText(initialStatus);
+
+  // Release: Embla snaps cleanly to a discrete snap with exact 28px/12px widths (not free-scroll)
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(g1Progress);
+      const active = m.find((s) => s.isActive);
+      return active ? Math.abs(active.width - 28) < 0.5 : false;
+    })
+    .toBe(true);
+
+  const settledMetrics = await readProgressMetrics(g1Progress);
+  const settledActive = settledMetrics.find((s) => s.isActive);
+  expect(settledActive.width).toBeCloseTo(28, 1);
+  expect(
+    Math.abs(parseRgba(settledActive.backgroundColor).r - 23),
+  ).toBeLessThanOrEqual(1);
+  for (const seg of settledMetrics) {
+    if (!seg.isActive) {
+      expect(seg.width).toBeCloseTo(12, 1);
+      expect(
+        Math.abs(parseRgba(seg.backgroundColor).r - 229),
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+
+  // Return to snap 0 and test left-edge overscroll clamping (dragging right past snap 0 keeps segment 0 at 28px)
+  await g1.hover();
+  if (await g1.locator('[data-gallery-prev]').isVisible()) {
+    await g1.locator('[data-gallery-prev]').click();
+  }
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(g1Progress);
+      return Math.abs(m[0].width - 28) < 0.5;
+    })
+    .toBe(true);
+
+  await page.mouse.move(vpBox.x + vpBox.width * 0.25, startY);
+  await page.mouse.down();
+  await page.mouse.move(vpBox.x + vpBox.width * 0.25 + 180, startY, {
+    steps: 10,
+  });
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        globalThis.requestAnimationFrame(() =>
+          globalThis.requestAnimationFrame(resolve),
+        ),
+      ),
+  );
+  const overscrollMetrics = await readProgressMetrics(g1Progress);
+  expect(overscrollMetrics[0].width).toBeCloseTo(28, 1);
+  expect(overscrollMetrics[1].width).toBeCloseTo(12, 1);
+  expect(
+    Math.abs(parseRgba(overscrollMetrics[0].backgroundColor).r - 23),
+  ).toBeLessThanOrEqual(1);
+  await page.mouse.up();
+
+  // 2. >7 segments two-tier far-end fade-out & zero-gap alignment (inline g3 + lightbox g3)
+  const g3 = page.locator('[data-gallery]').nth(2);
+  const g3Progress = g3.locator('[data-gallery-progress]');
+  const g3Next = g3.locator('[data-gallery-next]');
+  await g3.scrollIntoViewIfNeeded();
+  await g3.hover();
+  for (let step = 0; step < 5; step += 1) {
+    await g3Next.click();
+  }
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(g3Progress);
+      return m[5].isActive && Math.abs(m[5].width - 28) < 0.5;
+    })
+    .toBe(true);
+
+  const g3Mid = await readProgressMetrics(g3Progress);
+  expect(g3Mid.filter((s) => s.visible === 'true')).toHaveLength(7);
+  expect(g3Mid[0].width).toBe(0);
+  expect(g3Mid[0].opacity).toBe(0);
+  expect(g3Mid[1].width).toBe(0);
+  expect(g3Mid[1].opacity).toBe(0);
+  expect(g3Mid[9].width).toBe(0);
+  expect(g3Mid[9].opacity).toBe(0);
+  expect(g3Mid[2].scale).toBe('edge');
+  expect(g3Mid[2].width).toBeCloseTo(4, 1);
+  expect(g3Mid[2].opacity).toBeCloseTo(0.4, 1);
+  expect(g3Mid[2].marginLeft).toBe(0);
+  expect(g3Mid[3].scale).toBe('mid');
+  expect(g3Mid[3].width).toBeCloseTo(8, 1);
+  expect(g3Mid[3].opacity).toBeCloseTo(0.72, 1);
+  expect(g3Mid[4].width).toBeCloseTo(12, 1);
+  expect(g3Mid[5].width).toBeCloseTo(28, 1);
+  expect(g3Mid[6].width).toBeCloseTo(12, 1);
+  expect(g3Mid[7].scale).toBe('mid');
+  expect(g3Mid[7].width).toBeCloseTo(8, 1);
+  expect(g3Mid[8].scale).toBe('edge');
+  expect(g3Mid[8].width).toBeCloseTo(4, 1);
+
+  const g3ContainerRect = await g3Progress.evaluate((el) =>
+    el.getBoundingClientRect(),
+  );
+  expect(Math.abs(g3Mid[2].left - g3ContainerRect.left)).toBeLessThanOrEqual(1);
+
+  // Open g3 lightbox at slide 5 -> centered in topbar, then drag halfway toward slide 6
+  await g3.locator('a[data-lightbox]').nth(5).click();
+  const dialog = page.locator('#image-dialog[data-lightbox-dialog]');
+  const dialogProgress = dialog.locator('[data-lightbox-progress]');
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(dialogProgress);
+      return m[5].isActive && Math.abs(m[5].width - 28) < 0.5;
+    })
+    .toBe(true);
+
+  const lbInitial = await readProgressMetrics(dialogProgress);
+  const topbarRect = await dialog
+    .locator('.lightbox-topbar')
+    .evaluate((el) => el.getBoundingClientRect());
+  const leftInset = lbInitial[2].left - topbarRect.left;
+  const rightInset = topbarRect.right - lbInitial[8].right;
+  expect(Math.abs(leftInset - rightInset)).toBeLessThanOrEqual(2);
+
+  const stageBox = await dialog
+    .locator('[data-lightbox-gallery-stage]')
+    .boundingBox();
+  const lbStartX = stageBox.x + stageBox.width * 0.78;
+  const lbStartY = stageBox.y + 48;
+  await page.mouse.move(lbStartX, lbStartY);
+  await page.mouse.down();
+  await page.mouse.move(lbStartX - Math.round(stageBox.width * 0.5), lbStartY, {
+    steps: 12,
+  });
+
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(dialogProgress);
+      return m[5].width < 27 && m[6].width > 13 && m[9].width > 0.1;
+    })
+    .toBe(true);
+
+  const lbMidDrag = await readProgressMetrics(dialogProgress);
+  expect(lbMidDrag[5].width).toBeGreaterThan(12);
+  expect(lbMidDrag[5].width).toBeLessThan(28);
+  expect(lbMidDrag[6].width).toBeGreaterThan(12);
+  expect(lbMidDrag[6].width).toBeLessThan(28);
+  expect(parseRgba(lbMidDrag[5].backgroundColor).a).toBeGreaterThan(0.36);
+  expect(parseRgba(lbMidDrag[5].backgroundColor).a).toBeLessThan(0.96);
+  expect(parseRgba(lbMidDrag[6].backgroundColor).a).toBeGreaterThan(0.36);
+  expect(parseRgba(lbMidDrag[6].backgroundColor).a).toBeLessThan(0.96);
+  expect(lbMidDrag[2].width).toBeGreaterThan(0);
+  expect(lbMidDrag[2].width).toBeLessThan(3.9);
+  expect(lbMidDrag[2].opacity).toBeLessThan(0.39);
+  expect(lbMidDrag[9].width).toBeGreaterThan(0.1);
+  expect(lbMidDrag[9].opacity).toBeGreaterThan(0.01);
+
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+
+  // 3. prefers-reduced-motion: reduce -> arrow jumps instantly, manual drag still morphs continuously
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${siteBaseURL}/posts/gallery-suite/`);
+  const rmG1 = page.locator('[data-gallery]').nth(0);
+  const rmProgress = rmG1.locator('[data-gallery-progress]');
+  const rmViewport = rmG1.locator('[data-gallery-viewport]');
+  await rmG1.scrollIntoViewIfNeeded();
+  await rmG1.hover();
+  await rmG1.locator('[data-gallery-next]').click();
+  const rmAfterNext = await readProgressMetrics(rmProgress);
+  expect(rmAfterNext[1].width).toBeCloseTo(28, 1);
+
+  await rmG1.locator('[data-gallery-prev]').click();
+  const rmAfterPrev = await readProgressMetrics(rmProgress);
+  expect(rmAfterPrev[0].width).toBeCloseTo(28, 1);
+
+  const rmVpBox = await rmViewport.boundingBox();
+  const rmCard0Box = await rmG1
+    .locator('[data-gallery-card]')
+    .first()
+    .boundingBox();
+  const rmStartX = rmVpBox.x + rmVpBox.width * 0.8;
+  const rmStartY = rmVpBox.y + rmVpBox.height * 0.5;
+  await page.mouse.move(rmStartX, rmStartY);
+  await page.mouse.down();
+  await page.mouse.move(
+    rmStartX - Math.round(rmCard0Box.width * 0.5),
+    rmStartY,
+    {
+      steps: 10,
+    },
+  );
+
+  await expect
+    .poll(async () => {
+      const m = await readProgressMetrics(rmProgress);
+      return m[0].width < 27 && m[1].width > 13;
+    })
+    .toBe(true);
+
+  const rmDrag = await readProgressMetrics(rmProgress);
+  expect(rmDrag[0].width).toBeGreaterThan(12);
+  expect(rmDrag[0].width).toBeLessThan(28);
+  expect(rmDrag[1].width).toBeGreaterThan(12);
+  expect(rmDrag[1].width).toBeLessThan(28);
+  await page.mouse.up();
 });

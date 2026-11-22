@@ -1,7 +1,10 @@
 /** Progressive horizontal gallery and gallery-mode lightbox extension powered by Embla Carousel. */
 import EmblaCarousel from 'embla-carousel';
 import { t } from '../core/i18n.js';
-import { renderProgressBar } from './gallery-progress.js';
+import {
+  mapScrollProgressToPosition,
+  renderProgressBar,
+} from './gallery-progress.js';
 
 const instances = new WeakMap();
 const documents = new WeakMap();
@@ -106,6 +109,19 @@ export function initGallery(root) {
     duration: reducedMotion.matches ? 0 : 22,
   });
 
+  /** Update continuous progress bar from live Embla scroll progress. @returns {void} */
+  function syncProgress() {
+    if (!progress) return;
+    const snaps = embla.scrollSnapList();
+    const totalSnaps = snaps.length;
+    const noOverflow = totalSnaps <= 1;
+    const total = noOverflow ? cards.length : totalSnaps;
+    const position = noOverflow
+      ? 0
+      : mapScrollProgressToPosition(snaps, embla.scrollProgress());
+    renderProgressBar(progress, total, position);
+  }
+
   /** Update progress bar, boundary arrows, and live status announcement. @returns {void} */
   function syncUI() {
     const snaps = embla.scrollSnapList();
@@ -117,13 +133,7 @@ export function initGallery(root) {
     const noOverflow = totalSnaps <= 1;
     root.toggleAttribute('data-gallery-static', noOverflow);
 
-    if (progress) {
-      renderProgressBar(
-        progress,
-        noOverflow ? cards.length : totalSnaps,
-        noOverflow ? 0 : selectedSnap,
-      );
-    }
+    syncProgress();
     if (prevBtn) {
       prevBtn.hidden = noOverflow || !embla.canScrollPrev();
     }
@@ -160,6 +170,8 @@ export function initGallery(root) {
   embla.on('init', syncUI);
   embla.on('select', syncUI);
   embla.on('reInit', syncUI);
+  embla.on('scroll', syncProgress);
+  embla.on('settle', syncProgress);
 
   cards.forEach((card) => {
     const img = card.querySelector('img');
@@ -505,6 +517,17 @@ export function initGalleryLightbox(dialog, context) {
     ensureSlideLoaded(activeIndex + 1);
   }
 
+  /** Update continuous lightbox progress bar from live Embla scroll progress. @returns {void} */
+  function syncLightboxProgress() {
+    if (!progress) return;
+    const snaps = embla.scrollSnapList();
+    const position =
+      snaps.length <= 1
+        ? activeIndex
+        : mapScrollProgressToPosition(snaps, embla.scrollProgress());
+    renderProgressBar(progress, items.length, position);
+  }
+
   /** Sync progress bar, arrows, caption, status, and inline gallery position. @returns {void} */
   function syncLightboxUI() {
     activeIndex = Math.min(
@@ -512,9 +535,7 @@ export function initGalleryLightbox(dialog, context) {
       Math.max(0, items.length - 1),
     );
     const current = items[activeIndex];
-    if (progress) {
-      renderProgressBar(progress, items.length, activeIndex);
-    }
+    syncLightboxProgress();
     prevBtn.hidden = activeIndex <= 0;
     nextBtn.hidden = activeIndex >= items.length - 1;
 
@@ -550,6 +571,8 @@ export function initGalleryLightbox(dialog, context) {
   embla.on('init', syncLightboxUI);
   embla.on('select', syncLightboxUI);
   embla.on('reInit', syncLightboxUI);
+  embla.on('scroll', syncLightboxProgress);
+  embla.on('settle', syncLightboxProgress);
 
   prevBtn.addEventListener(
     'click',

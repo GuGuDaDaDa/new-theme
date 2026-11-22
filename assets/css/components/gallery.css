@@ -17,10 +17,12 @@
 
 /*Segmented progress bar shared between inline gallery and gallery lightbox. */
 .gallery-progress {
+  --progress-inactive: var(--line);
+  --progress-active: var(--text);
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 0;
   height: 10px;
   margin-bottom: 10px;
   pointer-events: none;
@@ -37,24 +39,11 @@
   height: 4px;
   flex-shrink: 0;
   border-radius: 999px;
-  background-color: var(--line);
-  transition:
-    width 0.22s cubic-bezier(0.22, 0.61, 0.36, 1),
-    height 0.22s cubic-bezier(0.22, 0.61, 0.36, 1),
-    background-color 0.22s ease,
-    opacity 0.22s ease;
-}
-
-.gallery-progress-segment.is-active {
-  width: 28px;
-  height: 4px;
-  background-color: var(--text);
-}
-
-.gallery-progress-segment.is-edge:not(.is-active) {
-  width: 5px;
-  height: 4px;
-  opacity: 0.72;
+  background-color: color-mix(
+    in srgb,
+    var(--progress-active) var(--progress-active-pct, 0%),
+    var(--progress-inactive)
+  );
 }
 
 /* Single-image gallery degradation: rounded card without progress or arrows. */
@@ -347,7 +336,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gallery-progress-segment,
   .gallery-nav {
     transition: none !important;
   }
