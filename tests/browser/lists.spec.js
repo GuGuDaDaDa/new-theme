@@ -173,7 +173,7 @@ test('real HTML pagination remains readable without JavaScript and on direct pag
   await context.close();
 });
 
-test('responsive breakpoints use 1/2/2/3 columns and shortest-column geometry', async ({
+test('responsive breakpoints use 1/2/2/2 columns and shortest-column geometry', async ({
   page,
 }) => {
   const resizeErrors = [];
@@ -190,7 +190,7 @@ test('responsive breakpoints use 1/2/2/3 columns and shortest-column geometry', 
     [768, 1],
     [769, 2],
     [1100, 2],
-    [1101, 3],
+    [1101, 2],
   ]) {
     await page.setViewportSize({ width, height: 900 });
     if (columns === 1) {
@@ -208,19 +208,26 @@ test('responsive breakpoints use 1/2/2/3 columns and shortest-column geometry', 
           page
             .locator('.post')
             .evaluateAll(
-              (cards, expectedColumns) =>
+              (cards) =>
                 new Set(
-                  cards
-                    .slice(0, expectedColumns)
-                    .map((card) => Math.round(card.getBoundingClientRect().x)),
+                  cards.map((card) =>
+                    Math.round(card.getBoundingClientRect().x),
+                  ),
                 ).size,
-              columns,
             ),
         )
         .toBe(columns);
     }
   }
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.post').first()).toHaveCSS('width', '502px');
+  await expect(page.locator('.post h2').first()).toHaveCSS('font-size', '22px');
+  await expect(page.locator('.post p').first()).toHaveCSS('font-size', '15px');
+  await expect(page.locator('.post .meta').first()).toHaveCSS(
+    'font-size',
+    '13px',
+  );
   await page.setViewportSize({ width: 1101, height: 900 });
   await waitForMasonry(page);
   await page.locator('.post-inner').evaluateAll((elements) => {
@@ -238,10 +245,10 @@ test('responsive breakpoints use 1/2/2/3 columns and shortest-column geometry', 
     const cards = [...container.querySelectorAll(':scope > .post')];
     const containerBox = container.getBoundingClientRect();
     const boxes = cards.map((card) => card.getBoundingClientRect());
-    const columns = [
-      ...new Set(boxes.slice(0, 3).map((box) => Math.round(box.x))),
-    ].sort((a, b) => a - b);
-    const heights = [0, 0, 0];
+    const columns = [...new Set(boxes.map((box) => Math.round(box.x)))].sort(
+      (a, b) => a - b,
+    );
+    const heights = [0, 0];
     const errors = [];
     boxes.forEach((box, index) => {
       let shortest = 0;
@@ -339,7 +346,7 @@ test('card enhancement preserves tag links, native title actions, selection, and
     '-1',
   );
   const tagBox = await firstCard.locator('.post-tag').first().boundingBox();
-  expect(tagBox.height).toBeCloseTo(17.6, 1);
+  expect(tagBox.height).toBeCloseTo(19.2, 1);
   const tagsBox = await firstCard.locator('.post-tags').boundingBox();
   expect(tagBox.x).toBeCloseTo(tagsBox.x, 1);
 
@@ -594,54 +601,61 @@ test('restored list focus hides the ring for pointer input and keeps it for keyb
   expect(shifted.outlineStyle).toBe('solid');
 });
 
-test('partial navigation restores appended cards and position without replacing the header', async ({
-  page,
-}) => {
-  await page.goto(fixtureBaseURL);
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-navigation',
-    'ready',
-  );
-  await page.evaluate(() => {
-    globalThis.listHeader = globalThis.document.querySelector('[data-header]');
+for (const listPath of ['/', '/posts/', `/tags/t-${hash(sharedTag)}/`]) {
+  test(`partial navigation restores appended cards and position on ${listPath} without replacing the header`, async ({
+    page,
+  }) => {
+    const listURL = fixtureBaseURL + listPath;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(listURL);
+    await expect(page.locator('.post').first()).toHaveCSS('width', '502px');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-navigation',
+      'ready',
+    );
+    await page.evaluate(() => {
+      globalThis.listHeader =
+        globalThis.document.querySelector('[data-header]');
+    });
+    await page.locator('[data-load-more]').click();
+    await expect(page.locator('.post')).toHaveCount(13);
+    const last = page.locator('.post').last();
+    await expect(last.locator('.meta')).toHaveText('2026年9月9日');
+    await last.scrollIntoViewIfNeeded();
+    await last.focus();
+    const top = await last.evaluate((node) => node.getBoundingClientRect().top);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${fixtureBaseURL}/posts/card-12/`);
+    await expect(page.locator('[data-navigation-progress]')).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(listURL);
+    await expect(page.locator('.post')).toHaveCount(13);
+    await expect(page.locator('[data-navigation-progress]')).toBeHidden();
+    await expect(page.locator('.post').last()).toBeFocused();
+    await expect
+      .poll(() =>
+        page
+          .locator('.post')
+          .last()
+          .evaluate((node) => node.getBoundingClientRect().top),
+      )
+      .toBeCloseTo(top, 0);
+    expect(
+      await page.evaluate(
+        () =>
+          globalThis.listHeader ===
+          globalThis.document.querySelector('[data-header]'),
+      ),
+    ).toBe(true);
+    await page.locator('.footer a[href="#main"]').click();
+    await expect(page).toHaveURL(`${listURL}#main`);
+    await page.locator('.post').last().focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${fixtureBaseURL}/posts/card-12/`);
+    await expect(page.locator('[data-navigation-progress]')).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(`${listURL}#main`);
+    await expect(page.locator('.post')).toHaveCount(13);
+    await expect(page.locator('[data-navigation-progress]')).toBeHidden();
   });
-  await page.locator('[data-load-more]').click();
-  await expect(page.locator('.post')).toHaveCount(13);
-  const last = page.locator('.post').last();
-  await last.scrollIntoViewIfNeeded();
-  await last.focus();
-  const top = await last.evaluate((node) => node.getBoundingClientRect().top);
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${fixtureBaseURL}/posts/card-12/`);
-  await expect(page.locator('[data-navigation-progress]')).toBeHidden();
-  await page.goBack();
-  await expect(page).toHaveURL(`${fixtureBaseURL}/`);
-  await expect(page.locator('.post')).toHaveCount(13);
-  await expect(page.locator('[data-navigation-progress]')).toBeHidden();
-  await expect(page.locator('.post').last()).toBeFocused();
-  await expect
-    .poll(() =>
-      page
-        .locator('.post')
-        .last()
-        .evaluate((node) => node.getBoundingClientRect().top),
-    )
-    .toBeCloseTo(top, 0);
-  expect(
-    await page.evaluate(
-      () =>
-        globalThis.listHeader ===
-        globalThis.document.querySelector('[data-header]'),
-    ),
-  ).toBe(true);
-  await page.locator('.footer a[href="#main"]').click();
-  await expect(page).toHaveURL(`${fixtureBaseURL}/#main`);
-  await page.locator('.post').last().focus();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${fixtureBaseURL}/posts/card-12/`);
-  await expect(page.locator('[data-navigation-progress]')).toBeHidden();
-  await page.goBack();
-  await expect(page).toHaveURL(`${fixtureBaseURL}/#main`);
-  await expect(page.locator('.post')).toHaveCount(13);
-  await expect(page.locator('[data-navigation-progress]')).toBeHidden();
-});
+}

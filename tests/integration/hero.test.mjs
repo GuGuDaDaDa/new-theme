@@ -146,10 +146,8 @@ for (const count of fixture.counts) {
           $('[data-hero-date]').attr('datetime'),
           data[0].displayDateISO,
         );
-        assert.equal(
-          $('[data-hero-time]').text().trim().endsWith('分钟'),
-          true,
-        );
+        assert.equal($('[data-hero-date]').text().trim(), '2026年9月9日');
+        assert.doesNotMatch($('.hero-panel').text(), /分钟/);
         assert.equal($('.hero-cover').attr('loading'), 'eager');
         assert.equal($('.hero-cover').attr('fetchpriority'), 'high');
         assert.equal($('[data-hero-thumb][fetchpriority]').length, 0);

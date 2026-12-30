@@ -99,9 +99,6 @@ export function initHero(root) {
     description.hidden = !item.heroExcerpt;
     date.textContent = `${item.displayDateKind === 'updated' ? t('meta.updated') + '\u00a0' : ''}${item.displayDate}`;
     date.dateTime = item.displayDateISO;
-    hero.querySelector('[data-hero-time]').textContent = t('meta.readingTime', {
-      Minutes: item.readingMinutes,
-    });
 
     hideCover();
     loadCover(item, imageRequest);

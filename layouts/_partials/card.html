@@ -17,8 +17,7 @@
           src="{{ . }}"
           {{- with $cover.srcset }}
             srcset="{{ delimit . ", " }}" sizes="(max-width: 768px) calc(100vw -
-            40px), (max-width: 1100px) calc((100vw - 116px) / 2), min(376px,
-            calc((100vw - 152px) / 3))"
+            40px), min(502px, calc((100vw - 116px) / 2))"
           {{- end }}
           {{- if and $cover.width $cover.height }}
             width="{{ $cover.width }}" height="{{ $cover.height }}"
@@ -44,9 +43,6 @@
             >{{ $view.displayDate }}</time
           >
         </span>
-        <span
-          >{{ i18n "meta.readingTime" (dict "Minutes" $view.readingMinutes) }}</span
-        >
       </div>
     </div>
   </div>

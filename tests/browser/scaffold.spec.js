@@ -61,6 +61,12 @@ test('mobile and no-JS basic browsing remain available', async ({
     'grid-template-columns',
     '350px',
   );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.masonry')).toHaveCSS(
+    'grid-template-columns',
+    '502px 502px',
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole('navigation', { name: '主导航' })
     .getByRole('link', { name: '关于' })

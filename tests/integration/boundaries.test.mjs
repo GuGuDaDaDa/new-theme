@@ -577,7 +577,7 @@ test('tags isolate drafts, distinguish case, support Chinese, and PostView handl
     // 1. Bundle cover post & Shanghai timezone displayDate
     const bundleView = viewsByUrl.get('/posts/bundle-cover/');
     assert.ok(bundleView);
-    assert.equal(bundleView.displayDate, '2026 / 09 / 10');
+    assert.equal(bundleView.displayDate, '2026年9月10日');
     assert.equal(bundleView.displayDateKind, 'published');
     assert.equal(bundleView.cover.width, 300);
     assert.equal(bundleView.cover.height, 200);
@@ -619,7 +619,12 @@ test('tags isolate drafts, distinguish case, support Chinese, and PostView handl
     const missingBundleView = viewsByUrl.get('/posts/missing-bundle-cover/');
     assert.ok(missingBundleView);
     assert.equal(missingBundleView.displayDateKind, 'updated');
-    assert.equal(missingBundleView.displayDate, '2026 / 09 / 09');
+    assert.equal(missingBundleView.displayDate, '2026年9月9日');
+    const indexed = indexJson.posts.find(
+      (post) => post.url === '/posts/missing-bundle-cover/',
+    );
+    assert.equal(indexed.displayDate, '2026年9月9日');
+    assert.equal(indexed.displayDateKind, 'updated');
     assert.equal(missingBundleView.cover.url, '');
     assert.equal(missingBundleView.cover.width, 0);
 

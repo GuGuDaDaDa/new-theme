@@ -63,6 +63,8 @@ other = "{{ .Count }} 篇"
 other = "暂无文章"
 
 [meta]
+[meta.dateFormat]
+other = "2006年1月2日"
 [meta.updated]
 other = "更新于"
 [meta.readingTime]

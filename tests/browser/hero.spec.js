@@ -207,7 +207,14 @@ test('manual selection updates every field, aria state, and never auto-plays', a
     '把日常观察与技术实践，安静地收进同一片海雾。',
   );
 
-  await choices.nth(1).focus();
+  await choices.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(choices.nth(1)).toBeFocused();
+  await expect(choices.nth(1)).toHaveCSS('outline-style', 'solid');
+  await expect(choices.nth(1).locator('.hero-choice-thumb')).toHaveCSS(
+    'opacity',
+    '1',
+  );
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${fixtureBaseURL}/`);
   await expect(choices.nth(1)).toHaveAttribute('aria-pressed', 'true');
@@ -216,8 +223,10 @@ test('manual selection updates every field, aria state, and never auto-plays', a
   await expect(page.locator('[data-hero-description]')).toHaveText(
     '第二篇推荐摘要。',
   );
-  await expect(page.locator('[data-hero-date]')).toContainText('更新于');
-  await expect(page.locator('[data-hero-time]')).toHaveText('1 分钟');
+  await expect(page.locator('[data-hero-date]')).toHaveText(
+    '更新于 2026年9月10日',
+  );
+  await expect(page.locator('.hero-panel')).not.toContainText('分钟');
   await expect(page.locator('[data-hero-link]')).toHaveAttribute(
     'href',
     '/posts/hero-two/',
@@ -247,6 +256,31 @@ test('manual selection updates every field, aria state, and never auto-plays', a
   const selectedTitle = await page.locator('[data-hero-link]').textContent();
   await page.waitForTimeout(500);
   await expect(page.locator('[data-hero-link]')).toHaveText(selectedTitle);
+});
+
+test('updated feature keeps its local date across the list, search and article', async ({
+  page,
+}) => {
+  await page.goto(fixtureBaseURL);
+  await waitForHero(page);
+  const updated = '更新于 2026年9月10日';
+  await page.locator('[data-hero-choice]').nth(1).click();
+  await expect(page.locator('[data-hero-date]')).toHaveText(updated);
+  await expect(
+    page.locator('[data-post-url="/posts/hero-two/"] .meta'),
+  ).toHaveText(updated);
+  await page.locator('[data-search-trigger]').click();
+  await page.locator('[data-search-input]').fill('第二篇推荐');
+  const result = page.locator(
+    '[data-search-results] a[href="/posts/hero-two/"]',
+  );
+  await expect(result.locator('time')).toHaveText('2026年9月10日');
+  await result.click();
+  await expect(page.locator('[data-article-date]')).toHaveText(updated);
+  await expect(page.locator('.article-footer time')).toHaveText(updated);
+  await expect(page.locator('[data-article-reading-time]')).toHaveText(
+    '1 分钟',
+  );
 });
 
 test('failed and stale cover requests keep the current pure-color state', async ({
@@ -326,17 +360,8 @@ test('fixed hero palette stays neutral in both themes while the overlay header f
     );
     await expect(page.locator('.hero-panel .meta')).toHaveCSS(
       'color',
-      'rgb(212, 212, 212)',
+      'rgba(255, 255, 255, 0.8)',
     );
-    const desktopOverlay = await page
-      .locator('[data-hero]')
-      .evaluate(
-        (hero) => globalThis.getComputedStyle(hero, '::after').backgroundImage,
-      );
-    expect(desktopOverlay).toContain('90deg');
-    expect(desktopOverlay).toContain('rgba(0, 0, 0, 0.72)');
-    expect(desktopOverlay).toContain('rgba(0, 0, 0, 0.22)');
-
     // The transparent overlay header keeps white chrome in both themes.
     const header = page.locator('[data-header]');
     expect(
@@ -364,13 +389,6 @@ test('fixed hero palette stays neutral in both themes while the overlay header f
     await page.goto(fixtureBaseURL);
     await waitForHero(page);
     await page.waitForTimeout(450);
-    const mobileOverlay = await page
-      .locator('[data-hero]')
-      .evaluate(
-        (hero) => globalThis.getComputedStyle(hero, '::after').backgroundImage,
-      );
-    expect(mobileOverlay).toContain('rgba(0, 0, 0, 0.12) 28%');
-    expect(mobileOverlay).toContain('rgba(0, 0, 0, 0.88)');
     await page.locator('[data-hero-choice]').nth(2).click();
     await expect(page.locator('[data-hero]')).toHaveClass(/hero-cover-empty/);
     await expect(page.locator('[data-hero]')).toHaveCSS(
@@ -389,7 +407,7 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
   await page.goto(fixtureBaseURL);
   await waitForHero(page);
   await page.waitForTimeout(450);
-  await expect(page.locator('[data-hero]')).toHaveCSS('height', '440px');
+  await expect(page.locator('[data-hero]')).toHaveCSS('height', '387px');
   await expect(page.locator('[data-hero]')).toHaveCSS('padding-top', '60px');
   const desktopHero = await page.locator('[data-hero]').evaluate((hero) => {
     const rect = hero.getBoundingClientRect();
@@ -422,14 +440,36 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
     Math.abs(desktopHero.cover.right - (desktopHero.left + desktopHero.width)),
   ).toBeLessThan(1);
   expect(desktopHero.art).toBe(true);
-  expect(desktopHero.selectionRight).toBeLessThanOrEqual(desktopHero.panelLeft);
-  await expect(page.locator('.hero-read')).toHaveCSS('padding', '8px 18px');
+  expect(desktopHero.panelLeft).toBe(200);
+  expect(desktopHero.selectionRight).toBe(1240);
+  await expect(page.locator('.header-inner')).toHaveCSS('width', '1280px');
+  await expect(page.locator('.footer-inner')).toHaveCSS('width', '1280px');
+  const thumbs = page.locator('.hero-choice-thumb');
+  await expect(thumbs.first()).toHaveCSS('width', '108px');
+  await expect(thumbs.first()).toHaveCSS('height', '66px');
+  await expect(thumbs.first()).toHaveCSS('outline-offset', '3px');
+  await expect(thumbs.nth(1)).toHaveCSS('opacity', '0.7');
+  await expect(page.locator('.choice-copy').nth(1)).toHaveCSS(
+    'opacity',
+    '0.85',
+  );
+  await thumbs.nth(1).hover();
+  await expect(thumbs.nth(1)).toHaveCSS('opacity', '1');
+  await page.locator('.hero-read').hover();
+  await expect(page.locator('.hero-read')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(page.locator('.hero-read')).toHaveCSS('padding', '7px 17px');
   await expect(page.locator('.hero-read')).toHaveCSS('height', '40px');
   await expect(page.locator('.hero-read')).toHaveCSS('margin-top', '25px');
-  await expect(page.locator('.choice-copy small').first()).toHaveCSS(
-    'line-height',
-    '16.5px',
-  );
+  await expect(page.locator('.choice-copy small').first()).toBeHidden();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.locator('[data-hero]')).toHaveCSS('height', '340px');
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(page.locator('.choice-copy small').first()).toBeVisible();
+  await page.setViewportSize({ width: 1101, height: 900 });
+  await expect(page.locator('.choice-copy small').first()).toBeHidden();
   await expect(page.locator('[data-header]')).not.toHaveClass(/header-overlay/);
   await expect(page.locator('[data-header]')).not.toHaveClass(
     /header-scrolled/,
@@ -572,6 +612,7 @@ test('hero has no serious accessibility violations and records visual evidence',
 
   await capture(page, 1440, 900, 'light', 'hero-desktop-light.png');
   await capture(page, 1440, 900, 'dark', 'hero-desktop-dark.png');
+  await capture(page, 1024, 900, 'light', 'hero-tablet-light.png');
   await capture(page, 390, 844, 'light', 'hero-mobile-light.png');
   await capture(page, 390, 844, 'dark', 'hero-mobile-dark.png');
 });

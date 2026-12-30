@@ -185,10 +185,8 @@ test('home, posts, and term retain rank order, shared cards, and isolated tag ro
     );
     assert.equal(posts('.post h2 > a[data-post-title]').length, 12);
     assert.equal(posts('.post .meta time').length, 12);
-    assert.equal(
-      posts('.post .meta span').last().text().includes('分钟'),
-      true,
-    );
+    assert.doesNotMatch(posts('.post .meta').text(), /分钟/);
+    assert.equal(posts('.post .meta time').first().text(), '2026年9月9日');
 
     const sharedKey = `t-${hash(fixture.sharedTag)}`;
     const termRoot = path.join('tags', sharedKey);

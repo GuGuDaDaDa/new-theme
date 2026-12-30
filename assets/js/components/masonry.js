@@ -1,6 +1,7 @@
 /** DOM-order-preserving shortest-column layout for article card lists. */
 
 const GAP = 36;
+const COLUMNS = 2;
 const instances = new WeakMap();
 
 /**
@@ -96,11 +97,10 @@ function createMasonry(container) {
 
   /**
    * Measure card heights and commit all positions in one write batch.
-   * @param {number} columns - Responsive column count.
    * @param {number} cardWidth - Target card width.
    * @returns {void}
    */
-  function measureAndPlace(columns, cardWidth) {
+  function measureAndPlace(cardWidth) {
     measureFrame = 0;
     if (disposed || windowRoot.innerWidth <= 768) {
       restoreGrid(container, getCards(container));
@@ -112,10 +112,10 @@ function createMasonry(container) {
       return;
     }
     const heights = cards.map((card) => card.getBoundingClientRect().height);
-    const signature = `${container.clientWidth}:${columns}:${heights.join(',')}`;
+    const signature = `${container.clientWidth}:${heights.join(',')}`;
     if (signature === lastSignature) return;
 
-    const columnHeights = Array(columns).fill(0);
+    const columnHeights = Array(COLUMNS).fill(0);
     const positions = heights.map((height) => {
       const column = shortestColumn(columnHeights);
       const position = {
@@ -154,8 +154,7 @@ function createMasonry(container) {
       restoreGrid(container, cards);
       return;
     }
-    const columns = windowRoot.innerWidth <= 1100 ? 2 : 3;
-    const nextWidth = (container.clientWidth - GAP * (columns - 1)) / columns;
+    const nextWidth = (container.clientWidth - GAP) / COLUMNS;
     if (!Number.isFinite(nextWidth) || nextWidth <= 0) {
       throw new Error('Masonry received an invalid container width.');
     }
@@ -165,7 +164,7 @@ function createMasonry(container) {
       lastSignature = '';
       measureFrame = windowRoot.requestAnimationFrame(() => {
         try {
-          measureAndPlace(columns, nextWidth);
+          measureAndPlace(nextWidth);
         } catch (error) {
           measureFrame = 0;
           targetWidth = 0;
@@ -176,7 +175,7 @@ function createMasonry(container) {
       });
       return;
     }
-    measureAndPlace(columns, nextWidth);
+    measureAndPlace(nextWidth);
   }
 
   /** Queue at most one layout pass for the next animation frame. @returns {void} */

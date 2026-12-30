@@ -64,7 +64,7 @@ test('article header follows the frozen order and uses real PostView fields', as
   assert.equal($('[data-article-author]').text().trim(), 'GuGuDaDa');
   assert.equal($('[data-article-reading-time]').text().trim(), '1 分钟');
   assert.equal($('.article-heading time').length, 1);
-  assert.equal($('[data-article-date]').text().trim(), '2026 / 09 / 09');
+  assert.equal($('[data-article-date]').text().trim(), '2026年9月9日');
   assert.equal(
     $('main.article-layout > article.reading[data-article]').length,
     1,
@@ -73,9 +73,9 @@ test('article header follows the frozen order and uses real PostView fields', as
 
 test('lastmod variants render exactly one visible date', async () => {
   for (const [slug, expected] of [
-    ['lastmod-missing', '2026 / 09 / 08'],
-    ['lastmod-equal', '2026 / 09 / 08'],
-    ['lastmod-different', '更新于 2026 / 09 / 09'],
+    ['lastmod-missing', '2026年9月8日'],
+    ['lastmod-equal', '2026年9月8日'],
+    ['lastmod-different', '更新于 2026年9月9日'],
   ]) {
     const { $ } = await readArticle(slug);
     assert.equal($('.article-heading time').length, 1, slug);
@@ -85,8 +85,8 @@ test('lastmod variants render exactly one visible date', async () => {
       slug,
     );
     assert.equal(
-      $('.article-heading .meta').text().includes('2026 / 09 / 08') &&
-        $('.article-heading .meta').text().includes('2026 / 09 / 09'),
+      $('.article-heading .meta').text().includes('2026年9月8日') &&
+        $('.article-heading .meta').text().includes('2026年9月9日'),
       false,
       slug,
     );
