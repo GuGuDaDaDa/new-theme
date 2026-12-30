@@ -427,6 +427,8 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
         bottom: cover.bottom,
       },
       selectionRight: selection.getBoundingClientRect().right,
+      selectionInset: rect.bottom - selection.getBoundingClientRect().bottom,
+      panelInset: rect.bottom - panel.getBoundingClientRect().bottom,
       panelLeft: panel.getBoundingClientRect().left,
       art: hero.querySelector('.hero-art') === null,
     };
@@ -442,6 +444,8 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
   expect(desktopHero.art).toBe(true);
   expect(desktopHero.panelLeft).toBe(200);
   expect(desktopHero.selectionRight).toBe(1240);
+  expect(desktopHero.selectionInset).toBeCloseTo(42, 1);
+  expect(desktopHero.panelInset).toBeCloseTo(42, 1);
   await expect(page.locator('.header-inner')).toHaveCSS('width', '1280px');
   await expect(page.locator('.footer-inner')).toHaveCSS('width', '1280px');
   const thumbs = page.locator('.hero-choice-thumb');
@@ -455,6 +459,22 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
   );
   await thumbs.nth(1).hover();
   await expect(thumbs.nth(1)).toHaveCSS('opacity', '1');
+  await page.locator('[data-hero-link]').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.hero-read')).toBeFocused();
+  await expect(page.locator('.hero-read')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(page.locator('.hero-read')).toHaveCSS(
+    'color',
+    'rgb(23, 23, 23)',
+  );
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.hero-read')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
   await page.locator('.hero-read').hover();
   await expect(page.locator('.hero-read')).toHaveCSS(
     'background-color',
@@ -466,6 +486,10 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
   await expect(page.locator('.choice-copy small').first()).toBeHidden();
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.locator('[data-hero]')).toHaveCSS('height', '340px');
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(page.locator('.choice-copy small').first()).toBeHidden();
+  await page.setViewportSize({ width: 769, height: 900 });
+  await expect(page.locator('.choice-copy small').first()).toBeVisible();
   await page.setViewportSize({ width: 1100, height: 900 });
   await expect(page.locator('.choice-copy small').first()).toBeVisible();
   await page.setViewportSize({ width: 1101, height: 900 });
