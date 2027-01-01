@@ -389,6 +389,7 @@
 
   .hero-inner {
     grid-template-columns: minmax(0, 1fr) auto;
+    padding-top: 20px;
     align-items: end;
     padding-bottom: 42px;
   }
@@ -411,6 +412,7 @@
     text-underline-offset: 0.18em;
   }
   .hero-panel > p {
+    min-height: 2lh;
     margin-top: 12px;
   }
   .hero-panel .meta {

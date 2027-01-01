@@ -49,7 +49,7 @@ function browserDefinition() {
           'title: 第二篇推荐',
           'date: 2026-09-09T12:03:00Z',
           'lastmod: 2026-09-09T18:03:00Z',
-          'description: 第二篇推荐摘要。',
+          'description: 第二篇推荐摘要。沿着山路往前走，直到雾气慢慢散去，远处的山峰与脚下的河谷才逐渐显露出来。',
           'featured: true',
           'cover: cover-two.jpg',
           'cover_position: 25% 40%',
@@ -221,7 +221,7 @@ test('manual selection updates every field, aria state, and never auto-plays', a
   await expect(choices.first()).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-hero-link]')).toHaveText('第二篇推荐');
   await expect(page.locator('[data-hero-description]')).toHaveText(
-    '第二篇推荐摘要。',
+    '第二篇推荐摘要。沿着山路往前走，直到雾气慢慢散去，远处的山峰与脚下的河谷才逐渐显露出来。',
   );
   await expect(page.locator('[data-hero-date]')).toHaveText(
     '更新于 2026年9月10日',
@@ -486,6 +486,12 @@ test('desktop, mobile, and long-title geometry match the latest hero revisions',
   await expect(page.locator('.choice-copy small').first()).toBeHidden();
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.locator('[data-hero]')).toHaveCSS('height', '340px');
+  const panel = page.locator('.hero-panel');
+  const initialPanel = await panel.boundingBox();
+  await page.locator('[data-hero-choice]').nth(1).click();
+  await expect(page.locator('[data-hero]')).toHaveCSS('height', '340px');
+  expect((await panel.boundingBox()).height).toBe(initialPanel.height);
+  await page.locator('[data-hero-choice]').first().click();
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(page.locator('.choice-copy small').first()).toBeHidden();
   await page.setViewportSize({ width: 769, height: 900 });
